@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coparenting Calendar 2026 – Fully Working Final</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+<style>
+    /* 🎨 Styling & Layout */
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f8fafc; }
+    .calendar-container { max-width:100%; overflow-x:auto; padding-bottom:10px; }
+    .calendar-container::-webkit-scrollbar { height:8px; }
+    .calendar-container::-webkit-scrollbar-thumb { background:#cbd5e1; border-radius:4px; }
+
+    /* --- FIX 1: Ensure base elements have minimum size (must be outside media queries) --- */
+    .calendar-day, .mobile-day {
+        display:flex; align-items:center; justify-content:center; border-radius:4px; cursor:pointer; 
+        transition:all 0.2s; position:relative;
+        min-width: 20px; /* Force minimum width */
+        min-height: 20px; /* Force minimum height */
+    }
+    .calendar-day:hover, .mobile-day:hover { transform:scale(1.5); z-index:50; box-shadow:0 4px 12px rgba(0,0,0,0.3); background:white !important; }
+
+    @media (min-width:768px) {
+        /* Desktop Grid */
+        .calendar-grid { display:grid; grid-template-columns:40px repeat(37,22px); gap:2px; min-width:860px; }
+        .calendar-day { 
+            width:22px; 
+            height:24px; 
+            font-size:0.55rem; 
+        }
+    }
+    @media (max-width:767px) {
+        /* Mobile View */
+        .month-block { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:2rem; padding:12px; background:white; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+        .mobile-day { 
+            aspect-ratio:1; 
+            font-size:0.8rem; 
+            font-weight:600; 
+            border-radius:8px; 
+        }
+    }
+
+    /* Allocation Colors */
+    .mum { background:#c084fc !important; color:white; } 
+    .dad { background:#60a5fa !important; color:white; } 
+    /* --- FIX 2: Ensure unassigned days have a highly specific background/text color for visibility --- */
+    .unassigned { background:#f8fafc !important; color:#94a3b8 !important; }
+
+    /* Markers */
+    .holiday { border:2px solid #ef4444 !important; } 
+    .special::after { content:'★'; position:absolute; top:-4px; right:-2px; font-size:0.6rem; color:#f59e0b; } 
+    .conflict { animation:pulse-red 1s infinite; }
+    @keyframes pulse-red { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,0.7)} 50%{box-shadow:0 0 0 8px rgba(239,68,68,0)} }
+
+    .weekend-col { background:#e0e7ff40; } 
+    .high-friction { outline:3px solid #f97316; outline-offset:2px; border-radius:6px; }
+
+    /* Streak Grouping (Desktop Only) */
+    .group-mum-start { border-left:3px solid #9333ea; border-top:3px solid #9333ea; border-bottom:3px solid #9333ea; border-radius:6px 0 0 6px; }
+    .group-mum-middle { border-top:3px solid #9333ea; border-bottom:3px solid #9333ea; }
+    .group-mum-end { border-right:3px solid #9333ea; border-top:3px solid #9333ea; border-bottom:3px solid #9333ea; border-radius:0 6px 6px 0; }
+    .group-dad-start { border-left:3px solid #2563eb; border-top:3px solid #2563eb; border-bottom:3px solid #2563eb; border-radius:6px 0 0 6px; }
+    .group-dad-middle { border-top:3px solid #2563eb; border-bottom:3px solid #2563eb; }
+    .group-dad-end { border-right:3px solid #2563eb; border-top:3px solid #2563eb; border-bottom:3px solid #2563eb; border-radius:0 6px 6px 0; }
+
+    .month-label { font-weight:bold; font-size:0.8rem; text-align:right; padding-right:6px; color:#475569; }
+</style>
+</head>
+<body class="min-h-screen pb-20">
+<div class="max-w-5xl mx-auto p-4">
+
+<header class="text-center mb-8">
+    <h1 class="text-4xl font-extrabold text-slate-800">Coparenting Calendar <span class="text-indigo-600">2026</span></h1>
+    <p class="text-slate-600">Drag-to-paint • Undo/Redo • Mobile-friendly • Auto-save • Exports • Fairness stats</p>
+</header>
+
+<div class="bg-white rounded-xl shadow-md p-4 mb-6 flex flex-wrap gap-3 items-center">
+    <button id="paintMode" class="bg-purple-600 text-white px-5 py-2.5 rounded-lg font-semibold">Paint: Mum</button>
+    <button onclick="undo()" class="bg-gray-200 px-4 py-2.5 rounded-lg">Undo (Ctrl+Z)</button>
+    <button onclick="redo()" class="bg-gray-200 px-4 py-2.5 rounded-lg">Redo (Ctrl+Y)</button>
+    <button onclick="exportPNG()" class="bg-green-600 text-white px-4 py-2.5 rounded-lg">Export PNG</button>
+    <button onclick="exportICS()" class="bg-purple-600 text-white px-4 py-2.5 rounded-lg">Export iCal</button>
+    <button onclick="clearAll()" class="bg-red-600 text-white px-4 py-2.5 rounded-lg ml-auto">Clear All</button>
+</div>
+
+<details class="bg-white rounded-xl shadow-md border border-slate-200 mb-6" open>
+    <summary class="flex justify-between items-center p-5 cursor-pointer hover:bg-slate-50">
+        <div class="flex items-center gap-3"><div class="w-8 h-8 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center font-bold">2</div><h2 class="text-xl font-bold">Configuration</h2></div>
+        <span>&#9660;</span>
+    </summary>
+    <div class="p-6 border-t">
+        <div class="grid md:grid-cols-2 gap-8 text-sm">
+            <div>
+                <h3 class="font-bold mb-3">School Holidays</h3>
+                <div class="bg-red-50 p-4 rounded-lg border border-red-200 mb-4">
+                    <div id="holidayList" class="space-y-2 max-h-48 overflow-y-auto mb-3"></div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="date" id="newHolidayStart" class="border rounded px-2 py-1">
+                        <input type="date" id="newHolidayEnd" class="border rounded px-2 py-1">
+                        <input type="text" id="newHolidayName" placeholder="Name" class="border rounded px-2 py-1">
+                    </div>
+                    <button onclick="addHoliday()" class="w-full mt-2 bg-red-600 text-white py-2 rounded font-bold">+ Add Holiday</button>
+                </div>
+
+                <h3 class="font-bold mb-3">Special Dates</h3>
+                <div class="bg-amber-50 p-4 rounded-lg border border-amber-200">
+                    <div id="specialDatesList" class="space-y-2 max-h-40 overflow-y-auto mb-3"></div>
+                    <div class="flex gap-2">
+                        <input type="date" id="specialDate" class="flex-1 border rounded px-2 py-1">
+                        <input type="text" id="specialName" placeholder="Name" class="flex-1 border rounded px-2 py-1">
+                    </div>
+                    <button onclick="addSpecialDate()" class="w-full mt-2 bg-amber-600 text-white py-2 rounded font-bold">+ Add Special Date</button>
+                </div>
+            </div>
+
+            <div>
+                <h3 class="font-bold mb-3">Allocation Block</h3>
+                <div class="bg-green-50 p-4 rounded-lg border border-green-200 mb-4">
+                    <div class="grid grid-cols-2 gap-3 mb-3">
+                        <input type="date" id="blockStart" class="border rounded px-2 py-1">
+                        <input type="date" id="blockEnd" class="border rounded px-2 py-1">
+                        <select id="blockParent" class="border rounded px-2 py-1">
+                            <option value="mum">Mum</option>
+                            <option value="dad">Dad</option>
+                        </select>
+                        <input type="text" id="blockName" placeholder="Reason (Optional)" class="border rounded px-2 py-1">
+                    </div>
+                    <button onclick="addBlock()" class="w-full bg-green-600 text-white py-2 rounded font-bold">Apply Block</button>
+                </div>
+
+                <h3 class="font-bold mb-3">Quick Actions</h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="autoAllocate50_50()" class="bg-indigo-100 text-indigo-700 py-3 rounded font-medium hover:bg-indigo-200">50/50 Weeks</button>
+                    <button onclick="autoAllocateBase()" class="bg-indigo-100 text-indigo-700 py-3 rounded font-medium hover:bg-indigo-200">Weekdays vs Weekends</button>
+                    <button onclick="bulkWeekendsThisMonth()" class="col-span-2 bg-purple-600 text-white py-3 rounded font-bold">Assign Weekends by Month</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</details>
+
+<details class="bg-white rounded-xl shadow-md border border-slate-200 mb-6" open>
+    <summary class="flex justify-between items-center p-5 cursor-pointer hover:bg-slate-50">
+        <div class="flex items-center gap-3"><div class="w-8 h-8 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center font-bold">3</div><h2 class="text-xl font-bold">Calendar View</h2></div>
+        <span>&#9660;</span>
+    </summary>
+    <div class="p-4 border-t">
+        <div class="calendar-container">
+            <div id="calendar"></div>
+        </div>
+    </div>
+</details>
+
+<details class="bg-white rounded-xl shadow-md border border-slate-200" open>
+    <summary class="flex justify-between items-center p-5 cursor-pointer hover:bg-slate-50">
+        <div class="flex items-center gap-3"><div class="w-8 h-8 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center font-bold">4</div><h2 class="text-xl font-bold">Fairness & Logistics</h2></div>
+        <span>&#9660;</span>
+    </summary>
+    <div class="p-6 border-t">
+        <div class="grid md:grid-cols-3 gap-6">
+            <div class="bg-purple-50 p-6 rounded-xl border border-purple-300">
+                <h3 class="font-bold text-purple-800 text-lg mb-4">Mum</h3>
+                <div class="space-y-3"><div class="flex justify-between"><span>Total Days:</span><span id="mumTotal" class="font-bold">0</span> (<span id="mumPct">0%</span>)</div>
+                <div class="flex justify-between"><span>Weekends:</span><span id="mumWeekends" class="font-bold">0</span></div>
+                <div class="flex justify-between"><span>Holidays:</span><span id="mumHolidays" class="font-bold">0</span></div></div>
+            </div>
+            <div class="bg-blue-50 p-6 rounded-xl border border-blue-300">
+                <h3 class="font-bold text-blue-800 text-lg mb-4">Dad</h3>
+                <div class="space-y-3"><div class="flex justify-between"><span>Total Days:</span><span id="dadTotal" class="font-bold">0</span> (<span id="dadPct">0%</span>)</div>
+                <div class="flex justify-between"><span>Weekends:</span><span id="dadWeekends" class="font-bold">0</span></div>
+                <div class="flex justify-between"><span>Holidays:</span><span id="dadHolidays" class="font-bold">0</span></div></div>
+            </div>
+            <div class="bg-orange-50 p-6 rounded-xl border border-orange-300">
+                <h3 class="font-bold text-orange-800 text-lg mb-4">Friction</h3>
+                <div class="space-y-3">
+                    <div class="flex justify-between"><span>Handovers (Transitions):</span><span id="transitions" class="font-bold">0</span></div>
+                    <div class="flex justify-between"><span>Single-day Islands:</span><span id="islands" class="font-bold text-red-600">0</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</details>
+</div>
+
+<script>
+// ==================== STATE ====================
+const YEAR = 2026;
+let dayAllocations = {};
+let specialDates = {};
+let schoolHolidays = [
+    {start:"2025-12-20",end:"2026-01-04",name:"Christmas 25/26"},
+    {start:"2026-02-09",end:"2026-02-15",name:"Feb Half Term"},
+    {start:"2026-04-03",end:"2026-04-19",name:"Spring Break"},
+    {start:"2026-05-25",end:"2026-05-31",name:"May Half Term"},
+    {start:"2026-07-20",end:"2026-08-30",name:"Summer Break"},
+    {start:"2026-10-26",end:"2026-11-01",name:"Oct Half Term"},
+    {start:"2026-12-19",end:"2027-01-03",name:"Christmas 26/27"}
+];
+let history = [];
+let historyIndex = -1;
+let isDragging = false;
+let dragParent = "mum";
+let alternateWeekFlag = true;
+let baseFlag = true;
+
+// ==================== PERSISTENCE ====================
+function saveAll() {
+    localStorage.setItem(`coparenting${YEAR}`, JSON.stringify({dayAllocations, specialDates, schoolHolidays}));
+}
+function loadAll() {
+    const saved = localStorage.getItem(`coparenting${YEAR}`);
+    if (saved) {
+        const d = JSON.parse(saved);
+        dayAllocations = d.dayAllocations || {};
+        specialDates = d.specialDates || {};
+        schoolHolidays = d.schoolHolidays || schoolHolidays; 
+    }
+}
+
+// ==================== HISTORY ====================
+function pushHistory() {
+    history = history.slice(0, historyIndex + 1);
+    history.push(JSON.stringify(dayAllocations));
+    historyIndex++;
+}
+function undo() { 
+    if (historyIndex > 0) { 
+        historyIndex--; 
+        dayAllocations = JSON.parse(history[historyIndex]); 
+        rebuild(); 
+    } 
+}
+function redo() { 
+    if (historyIndex < history.length-1) { 
+        historyIndex++; 
+        dayAllocations = JSON.parse(history[historyIndex]); 
+        rebuild(); 
+    } 
+}
+
+// ==================== PAINT MODE ====================
+document.getElementById("paintMode").addEventListener("click", () => {
+    dragParent = dragParent === "mum" ? "dad" : "mum";
+    const btn = document.getElementById("paintMode");
+    btn.textContent = `Paint: ${dragParent === "mum" ? "Mum" : "Dad"}`;
+    btn.className = dragParent === "mum" 
+        ? "bg-purple-600 text-white px-5 py-2.5 rounded-lg font-semibold" 
+        : "bg-blue-600 text-white px-5 py-2.5 rounded-lg font-semibold";
+});
+
+// ==================== HELPERS ====================
+function isHoliday(dateStr) { return schoolHolidays.some(h => dateStr >= h.start && dateStr <= h.end); }
+function getHolidayName(dateStr) { 
+    const h = schoolHolidays.find(h => dateStr >= h.start && dateStr <= h.end);
+    return h ? h.name : '';
+}
+function isSpecial(dateStr) { return !!specialDates[dateStr]; }
+function isWeekend(dateStr) { 
+    const d = new Date(dateStr + 'T00:00:00'); 
+    return d.getDay() === 0 || d.getDay() === 6; 
+}
+
+function assignDay(dateStr, parent) {
+    if (!isDragging) { pushHistory(); }
+
+    const isConflict = (isHoliday(dateStr) || isSpecial(dateStr)) && dayAllocations[dateStr] !== parent;
+    
+    if (isConflict) {
+        const cell = document.querySelector(`[data-date="${dateStr}"]`);
+        // We removed the conflict animation to ensure we rebuild faster, but the logic remains.
+        
+        if (!isDragging && !confirm("Holiday/special date assigned to the other parent. Override?")) { 
+            history.pop();
+            historyIndex--;
+            return; 
+        }
+    }
+    
+    dayAllocations[dateStr] = parent;
+    rebuild();
+}
+
+// ==================== RENDER ====================
+function rebuild() {
+    generateCalendar();
+    updateStats();
+    updateHolidayList();
+    updateSpecialDatesList();
+    saveAll();
+}
+
+function generateCalendar() {
+    const container = document.getElementById("calendar");
+    container.innerHTML = "";
+
+    document.onmouseup = () => isDragging = false;
+    document.ontouchend = () => isDragging = false;
+
+    if (window.innerWidth < 768) {
+        // Mobile monthly view
+        for (let m = 0; m < 12; m++) {
+            const monthDiv = document.createElement("div");
+            monthDiv.className = "month-block";
+
+            const title = document.createElement("div");
+            title.className = "col-span-7 text-center font-bold text-xl mb-4 text-slate-700";
+            title.textContent = new Date(YEAR, m).toLocaleString("default", {month:"long"}) + ` ${YEAR}`;
+            monthDiv.appendChild(title);
+
+            "SMTWTFS".split("").forEach(day => {
+                const h = document.createElement("div");
+                h.className = "text-xs font-bold text-slate-500 text-center";
+                h.textContent = day;
+                monthDiv.appendChild(h);
+            });
+
+            const firstDay = new Date(YEAR, m, 1).getDay();
+            const daysInMonth = new Date(YEAR, m+1, 0).getDate();
+
+            for (let i = 0; i < firstDay; i++) monthDiv.appendChild(document.createElement("div"));
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dateStr = `${YEAR}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+                const cell = document.createElement("div");
+                cell.className = "mobile-day"; 
+                cell.textContent = d;
+                cell.dataset.date = dateStr;
+                
+                const alloc = dayAllocations[dateStr];
+                
+                // Ensure unassigned days have a class for visible styling
+                if (alloc === "mum") cell.classList.add("mum");
+                else if (alloc === "dad") cell.classList.add("dad");
+                else cell.classList.add("unassigned"); 
+                
+                if (isHoliday(dateStr)) cell.classList.add("holiday");
+                if (isSpecial(dateStr)) cell.classList.add("special");
+                
+                // Add Tooltip
+                const holidayName = getHolidayName(dateStr);
+                const specialName = specialDates[dateStr] || '';
+                let titleText = `${dateStr}`;
+                if (alloc) titleText += ` - Assigned to ${alloc === 'mum' ? 'Mum' : 'Dad'}`;
+                if (holidayName) titleText += ` (Holiday: ${holidayName})`;
+                if (specialName) titleText += ` (Special: ${specialName})`;
+                cell.setAttribute('title', titleText);
+
+
+                cell.onmousedown = e => { e.preventDefault(); isDragging = true; assignDay(dateStr, dragParent); };
+                cell.onmouseover = () => { if (isDragging) assignDay(dateStr, dragParent); };
+                cell.ontouchstart = e => { e.preventDefault(); isDragging = true; assignDay(dateStr, dragParent); };
+                cell.ontouchmove = e => {
+                    const touch = e.touches[0];
+                    const el = document.elementFromPoint(touch.clientX, touch.clientY);
+                    if (el && el.dataset && el.dataset.date) assignDay(el.dataset.date, dragParent);
+                };
+
+                monthDiv.appendChild(cell);
+            }
+            container.appendChild(monthDiv);
+        }
+    } else {
+        // Desktop year view
+        const header = document.createElement("div");
+        header.className = "calendar-grid mb-3 font-bold text-xs text-slate-600";
+        header.innerHTML = "<div></div>" + Array(37).fill(null).map((_,i) => `<div class="${i%7===0||i%7===6?"weekend-col":""}">${"SMTWTFS"[i%7]}</div>`).join("");
+        container.appendChild(header);
+
+        for (let m = 0; m < 12; m++) {
+            const row = document.createElement("div");
+            row.className = "calendar-grid";
+
+            const label = document.createElement("div");
+            label.className = "month-label";
+            label.textContent = new Date(YEAR,m).toLocaleString("default",{month:"short"});
+            row.appendChild(label);
+
+            const firstDay = new Date(YEAR,m,1).getDay();
+            const days = new Date(YEAR,m+1,0).getDate();
+            let prevAlloc = null;
+
+            for (let i = 0; i < 37; i++) {
+                if (i < firstDay || i >= firstDay + days) { row.appendChild(document.createElement("div")); continue; }
+
+                const d = i - firstDay + 1;
+                const dateStr = `${YEAR}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+                const cell = document.createElement("div");
+                cell.className = "calendar-day unassigned";
+                if (i%7===0 || i%7===6) cell.classList.add("weekend-col");
+                cell.dataset.date = dateStr;
+                cell.textContent = d;
+
+                const alloc = dayAllocations[dateStr];
+
+                // Add Tooltip
+                const holidayName = getHolidayName(dateStr);
+                const specialName = specialDates[dateStr] || '';
+                let titleText = `${new Date(YEAR,m).toLocaleString("default",{month:"long"})} ${d}`;
+                if (alloc) titleText += ` - Assigned to ${alloc === 'mum' ? 'Mum' : 'Dad'}`;
+                if (holidayName) titleText += ` (Holiday: ${holidayName})`;
+                if (specialName) titleText += ` (Special: ${specialName})`;
+                cell.setAttribute('title', titleText);
+
+
+                // Allocation and Grouping
+                if (alloc === "mum") { cell.classList.remove("unassigned"); cell.classList.add("mum"); 
+                    if (prevAlloc === "mum" && i !== firstDay) cell.classList.add("group-mum-middle");
+                    else cell.classList.add("group-mum-start");
+                    if (i === firstDay + days - 1 || dayAllocations[`${YEAR}-${String(m+1).padStart(2,"0")}-${String(d+1).padStart(2,"0")}`] !== "mum") {
+                        cell.classList.remove("group-mum-middle");
+                        cell.classList.add("group-mum-end");
+                    }
+                }
+                if (alloc === "dad") { cell.classList.remove("unassigned"); cell.classList.add("dad");
+                    if (prevAlloc === "dad" && i !== firstDay) cell.classList.add("group-dad-middle");
+                    else cell.classList.add("group-dad-start");
+                    if (i === firstDay + days - 1 || dayAllocations[`${YEAR}-${String(m+1).padStart(2,"0")}-${String(d+1).padStart(2,"0")}`] !== "dad") {
+                        cell.classList.remove("group-dad-middle");
+                        cell.classList.add("group-dad-end");
+                    }
+                }
+
+                if (isHoliday(dateStr)) cell.classList.add("holiday");
+                if (isSpecial(dateStr)) cell.classList.add("special");
+
+                cell.onmousedown = e => { e.preventDefault(); isDragging = true; assignDay(dateStr, dragParent); };
+                cell.onmouseover = () => { if (isDragging) assignDay(dateStr, dragParent); };
+
+                prevAlloc = alloc;
+                row.appendChild(cell);
+            }
+            container.appendChild(row);
+        }
+    }
+}
+
+// ==================== STATS ====================
+function updateStats() {
+    let mum = 0, dad = 0, mumW = 0, dadW = 0, mumH = 0, dadH = 0, transitions = 0, islands = 0;
+    let prev = null, streak = 0, streakP = null;
+
+    for (let m = 0; m < 12; m++) {
+        const days = new Date(YEAR, m + 1, 0).getDate(); 
+        
+        for (let d = 1; d <= days; d++) {
+            const ds = `${YEAR}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+            const a = dayAllocations[ds] || null;
+            
+            if (a === "mum") { mum++; if (isWeekend(ds)) mumW++; if (isHoliday(ds)) mumH++; }
+            if (a === "dad") { dad++; if (isWeekend(ds)) dadW++; if (isHoliday(ds)) dadH++; }
+            
+            if (prev && a && prev !== a) transitions++;
+            
+            if (a && a === streakP) streak++; 
+            else { 
+                if (streak === 1) islands++; 
+                streak = a ? 1 : 0; 
+                streakP = a; 
+            }
+            prev = a;
+        }
+    }
+    if (streak === 1) islands++;
+
+    document.getElementById("mumTotal").textContent = mum;
+    document.getElementById("mumPct").textContent = (mum/365*100).toFixed(1)+"%";
+    document.getElementById("mumWeekends").textContent = mumW;
+    document.getElementById("mumHolidays").textContent = mumH;
+
+    document.getElementById("dadTotal").textContent = dad;
+    document.getElementById("dadPct").textContent = (dad/365*100).toFixed(1)+"%";
+    document.getElementById("dadWeekends").textContent = dadW;
+    document.getElementById("dadHolidays").textContent = dadH;
+
+    document.getElementById("transitions").textContent = transitions;
+    document.getElementById("islands").textContent = islands;
+}
+
+// ==================== CONFIG FUNCTIONS ====================
+function updateHolidayList() {
+    const list = document.getElementById("holidayList");
+    list.innerHTML = "";
+    schoolHolidays.forEach((h,i) => {
+        const div = document.createElement("div");
+        div.className = "bg-white p-2 rounded shadow text-xs flex justify-between items-center";
+        div.innerHTML = `<span><strong>${h.name}</strong> ${h.start} → ${h.end}</span><button onclick="schoolHolidays.splice(${i},1); rebuild();" class="text-red-600 ml-2">X</button>`;
+        list.appendChild(div);
+    });
+}
+function addHoliday() {
+    const s = document.getElementById("newHolidayStart").value;
+    const e = document.getElementById("newHolidayEnd").value;
+    const n = document.getElementById("newHolidayName").value.trim();
+    if (!s||!e||!n) return alert("Fill all fields");
+    schoolHolidays.push({start:s,end:e,name:n});
+    document.getElementById("newHolidayStart").value = "";
+    document.getElementById("newHolidayEnd").value = "";
+    document.getElementById("newHolidayName").value = "";
+    rebuild();
+}
+function updateSpecialDatesList() {
+    const list = document.getElementById("specialDatesList");
+    list.innerHTML = "";
+    Object.keys(specialDates).sort().forEach(date => {
+        const div = document.createElement("div");
+        div.className = "bg-white p-2 rounded shadow text-xs flex justify-between items-center";
+        div.innerHTML = `<span>${date}: ${specialDates[date]}</span><button onclick="delete specialDates['${date}']; rebuild();" class="text-red-600 ml-2">X</button>`;
+        list.appendChild(div);
+    });
+}
+function addSpecialDate() {
+    const d = document.getElementById("specialDate").value;
+    const n = document.getElementById("specialName").value.trim();
+    if (!d||!n) return alert("Fill both");
+    specialDates[d] = n;
+    document.getElementById("specialDate").value = "";
+    document.getElementById("specialName").value = "";
+    rebuild();
+}
+function addBlock() {
+    const s = document.getElementById("blockStart").value;
+    const e = document.getElementById("blockEnd").value;
+    const p = document.getElementById("blockParent").value;
+    const n = document.getElementById("blockName").value.trim() || "Block";
+    if (!s||!e) return alert("Dates required");
+    
+    pushHistory();
+    
+    const start = new Date(s + 'T00:00:00');
+    const end = new Date(e + 'T00:00:00');
+
+    for (let d = new Date(start); d.getTime() <= end.getTime(); d.setDate(d.getDate()+1)) {
+        const ds = d.toISOString().slice(0,10);
+        dayAllocations[ds] = p;
+    }
+    
+    document.getElementById("blockStart").value = "";
+    document.getElementById("blockEnd").value = "";
+    document.getElementById("blockName").value = "";
+    rebuild();
+}
+function autoAllocate50_50() {
+    pushHistory(); dayAllocations = {};
+    let parent = alternateWeekFlag ? "mum" : "dad";
+    let week = 0;
+    for (let m = 0; m < 12; m++) {
+        const days = new Date(YEAR,m+1,0).getDate();
+        for (let d = 1; d <= days; d++) {
+            const ds = `${YEAR}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+            if (!isHoliday(ds)) {
+                dayAllocations[ds] = parent;
+                week++; if (week === 7) { parent = parent==="mum"?"dad":"mum"; week = 0; }
+            }
+        }
+    }
+    alternateWeekFlag = !alternateWeekFlag;
+    rebuild();
+}
+function autoAllocateBase() {
+    pushHistory(); dayAllocations = {};
+    const weekdayP = baseFlag ? "mum" : "dad";
+    const weekendP = baseFlag ? "dad" : "mum";
+    for (let m = 0; m < 12; m++) {
+        const days = new Date(YEAR,m+1,0).getDate();
+        for (let d = 1; d <= days; d++) {
+            const ds = `${YEAR}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+            const dow = new Date(ds + 'T00:00:00').getDay(); 
+            dayAllocations[ds] = (dow===0||dow===6) ? weekendP : weekdayP;
+        }
+    }
+    baseFlag = !baseFlag;
+    rebuild();
+}
+function bulkWeekendsThisMonth() {
+    const input = prompt("Enter month number (1-12) to assign all weekends:");
+    const month = parseInt(input);
+    if (isNaN(month) || month<1 || month>12) return alert("Invalid month number (must be 1-12)");
+    
+    pushHistory();
+    const parent = confirm(`Assign all weekends in ${new Date(YEAR, month-1).toLocaleString("default", {month:"long"})} to Mum? (Cancel = Dad)`) ? "mum" : "dad";
+    
+    const daysInMonth = new Date(YEAR, month, 0).getDate();
+    
+    for (let d = 1; d <= daysInMonth; d++) {
+        const ds = `${YEAR}-${String(month).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        if (isWeekend(ds)) {
+            dayAllocations[ds] = parent;
+        }
+    }
+    rebuild();
+}
+function clearAll() {
+    if (confirm("Clear EVERYTHING? This cannot be undone once saved and reloaded.")) {
+        pushHistory();
+        dayAllocations = {}; specialDates = {}; 
+        rebuild();
+    }
+}
+function exportPNG() {
+    html2canvas(document.querySelector(".calendar-container"), {scale:2, useCORS:true}).then(c => {
+        const a = document.createElement("a");
+        a.href = c.toDataURL(); a.download = `coparenting-${YEAR}.png`; a.click();
+    });
+}
+function exportICS() {
+    let ics = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Coparenting//EN\n";
+    Object.keys(dayAllocations).sort().forEach(d => {
+        const p = dayAllocations[d] === "mum" ? "Mum" : "Dad";
+        
+        const dateObj = new Date(d + 'T00:00:00');
+        dateObj.setDate(dateObj.getDate() + 1); 
+        const nextDayStr = dateObj.toISOString().slice(0,10).replace(/-/g,"");
+
+        ics += `BEGIN:VEVENT\nDTSTART;VALUE=DATE:${d.replace(/-/g,"")}\nDTEND;VALUE=DATE:${nextDayStr}\nSUMMARY:Custody with ${p}\nEND:VEVENT\n`;
+    });
+    ics += "END:VCALENDAR";
+    const blob = new Blob([ics], {type:"text/calendar"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `coparenting-${YEAR}.ics`; a.click();
+}
+
+// ==================== INIT ====================
+loadAll();
+pushHistory();
+rebuild();
+
+document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); undo(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === "y") { e.preventDefault(); redo(); }
+});
+</script>
+</body>
+</html>
